@@ -3,7 +3,8 @@ import * as fs from "fs"
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { registerEnvTool } from "../envelope.js";
 import { z } from "zod"
-import { execAdb, execAdbShell, resolveSerial } from "../core/adb.js"
+import { execAdb, resolveSerial } from "../core/adb.js"
+import { execAdbShellArgs } from "../core/device-shell.js"
 
 export interface FileEntry {
   name: string
@@ -193,8 +194,7 @@ export function registerFileTools(server: McpServer): void {
     async ({ path: devicePath, serial }) => {
       try {
         const s = await resolveSerial(serial)
-        const safePath = devicePath.replace(/'/g, "'\\''")
-        const output = await execAdbShell(s, `ls -la '${safePath}'`)
+        const output = await execAdbShellArgs(s, "ls", ["-la", devicePath])
         const entries = parseLsOutput(output)
         const structured = { path: devicePath, count: entries.length, entries }
         return {

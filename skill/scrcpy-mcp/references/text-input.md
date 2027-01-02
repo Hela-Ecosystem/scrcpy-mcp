@@ -5,7 +5,7 @@
 | Method | Tool | Best for |
 |--------|------|----------|
 | scrcpy inject | `input_text(text)` | Unicode, emoji, any character. Fastest. |
-| ADB input text | `input_text(text)` (fallback) | ASCII. Spaces encoded as `%s`. Special chars escaped. |
+| ADB input text | `input_text(text)` (fallback) | Printable ASCII, tabs and newlines. Sent literally. |
 | Clipboard paste | `clipboard_set(text, paste=true)` | Long texts, complex Unicode. Bypasses keyboard entirely. |
 | Smart fill | `ui_smart_fill(textToType, ...)` | Combines: find element → tap → type → optional Enter. |
 
@@ -21,16 +21,16 @@ ui_smart_fill(
 )
 ```
 
-Internally: finds element → taps it → waits 500ms for keyboard → injects text via scrcpy or ADB.
+Internally: finds element → taps it → waits 500ms for keyboard → types the text via ADB.
 
 ## scrcpy Text Injection (input_text)
 
 When a session is active, `input_text` uses the scrcpy `INJECT_TEXT` control message.
 - Handles full Unicode including emoji and CJK characters.
 - Does **not** require the keyboard to be visible.
-- Max 2^31 bytes per call (effectively unlimited for normal text).
+- Max 300 bytes per call; longer text is typed via ADB, which takes ASCII only.
 
-When no session is active, falls back to `adb shell input text "..."` with special character escaping (spaces → `%s`, brackets/semicolons/etc. backslash-escaped).
+When no session is active, falls back to `adb shell input text`, which takes ASCII only (see below).
 
 ## Clipboard Paste Strategy
 
@@ -55,11 +55,9 @@ After typing, submit with:
 - `key_event(keycode="ENTER")` — keycode 66
 - `ui_tap_element(resourceId="com.whatsapp:id/send")` — tap the send button
 
-## ADB Escaping (no-session fallback only)
+## ADB Text Rules (no-session fallback and `ui_smart_fill`/`form_fill`)
 
-When ADB fallback is used, these characters are auto-escaped:
-`\ " ' (space) ( ) [ ] { } | ; < > & * ? $ \` !`
-
-Spaces become `%s` in the ADB command (Android input convention).
-
-You should **not** pre-escape text yourself — the tool handles it. Just pass the raw string.
+- Text is sent literally: quotes, `$`, backticks and `%s` need no escaping. Pass the raw string.
+- Only printable ASCII, tabs and newlines can be typed. A newline presses ENTER, a tab presses TAB.
+- Other text is refused before the screen is touched. Focus the field and use `clipboard_set(text, paste=true)` with a session.
+- At most 64 KiB per call.

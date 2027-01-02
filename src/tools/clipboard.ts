@@ -1,7 +1,9 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { registerEnvTool } from "../envelope.js";
 import { z } from "zod"
-import { execAdbShell, resolveSerial, getDeviceProperty } from "../core/adb.js"
+import { resolveSerial, getDeviceProperty } from "../core/adb.js"
+import { execAdbPrivate } from "../core/device-shell.js"
+import { describeText } from "../core/text-entry.js"
 import {
   hasActiveSession,
   getClipboardViaScrcpy,
@@ -14,13 +16,13 @@ async function getClipboardViaAdb(serial: string): Promise<string | null> {
     const sdkLevel = parseInt(sdkStr, 10)
 
     if (!isNaN(sdkLevel) && sdkLevel >= 31) {
-      const result = await execAdbShell(serial, "cmd clipboard get")
+      const result = await execAdbPrivate(serial, "Reading the clipboard", "cmd clipboard get")
       if (result && !result.includes("not found") && !result.includes("Error")) {
         return result.trim()
       }
     }
 
-    const serviceResult = await execAdbShell(serial, "service call clipboard 2")
+    const serviceResult = await execAdbPrivate(serial, "Reading the clipboard", "service call clipboard 2")
     if (serviceResult) {
       // Try multiple parsing strategies for clipboard service output
       let text: string | null = null
@@ -60,7 +62,7 @@ async function getClipboardViaAdb(serial: string): Promise<string | null> {
         return text
       }
 
-      console.error(`[clipboard_get] Could not parse service result: ${serviceResult}`)
+      console.error(`[clipboard_get] Could not parse the clipboard service result (${describeText(serviceResult)})`)
     }
 
     return null
@@ -79,13 +81,14 @@ async function setClipboardViaAdb(serial: string, text: string): Promise<boolean
 
     if (!isNaN(sdkLevel) && sdkLevel >= 29) {
       // Decode base64 and pipe to clipboard command - avoids shell interpolation
-      await execAdbShell(serial, `echo "${base64Text}" | base64 -d | cmd clipboard set`)
+      await execAdbPrivate(serial, "Setting the clipboard", `echo "${base64Text}" | base64 -d | cmd clipboard set`)
       return true
     }
 
     // Fallback to broadcast for older Android versions
-    await execAdbShell(
+    await execAdbPrivate(
       serial,
+      "Setting the clipboard",
       `echo "${base64Text}" | base64 -d | xargs -0 am broadcast -a clipper.set -e text`
     )
     return true
@@ -126,9 +129,8 @@ export function registerClipboardTools(server: McpServer): void {
               }
             }
             console.error("[clipboard_get] scrcpy returned null, trying ADB fallback")
-          } catch (error) {
-            const err = error as Error
-            console.error(`[clipboard_get] scrcpy failed, falling back to ADB: ${err.message}`)
+          } catch {
+            console.error("[clipboard_get] scrcpy failed, falling back to ADB")
           }
         }
 
@@ -195,17 +197,16 @@ export function registerClipboardTools(server: McpServer): void {
             const structured = {
               success: true,
               message: paste
-                ? `Clipboard set and paste triggered: "${text}"`
-                : `Clipboard set: "${text}"`,
+                ? `Clipboard set and paste triggered: ${describeText(text)}`
+                : `Clipboard set: ${describeText(text)}`,
               source: "scrcpy",
             }
             return {
               content: [{ type: "text", text: JSON.stringify(structured) }],
               structuredContent: structured,
             }
-          } catch (error) {
-            const err = error as Error
-            console.error(`[clipboard_set] scrcpy failed, falling back to ADB: ${err.message}`)
+          } catch {
+            console.error("[clipboard_set] scrcpy failed, falling back to ADB")
           }
         }
 
@@ -216,7 +217,7 @@ export function registerClipboardTools(server: McpServer): void {
             : ""
           const structured = {
             success: true,
-            message: `Clipboard set: "${text}".${pasteNote}`,
+            message: `Clipboard set: ${describeText(text)}.${pasteNote}`,
             source: "adb",
           }
           return {

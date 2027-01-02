@@ -3,6 +3,7 @@ import { registerEnvTool } from "../envelope.js";
 import { z } from "zod"
 import { execAdbShell, resolveSerial } from "../core/adb.js"
 import { hasActiveSession } from "../core/scrcpy.js"
+import { adbTextSteps, describeText, typeTextViaAdb } from "../core/text-entry.js"
 import { tapViaScrcpy } from "./input.js"
 
 interface UiElement {
@@ -496,6 +497,7 @@ export function registerUiTools(server: McpServer): void {
         if (!text && !resourceId && !className && !contentDesc) {
           throw new Error("At least one search criterion must be provided")
         }
+        adbTextSteps(textToType)
 
         const s = await resolveSerial(serial)
         const xml = await dumpUiXml(s)
@@ -523,14 +525,13 @@ export function registerUiTools(server: McpServer): void {
         await tapWithFallback(s, tapX, tapY)
         await new Promise(res => setTimeout(res, 500))
 
-        const escaped = textToType.replace(/"/g, '\\"')
-        await execAdbShell(s, `input text "${escaped}"`)
+        await typeTextViaAdb(s, textToType)
 
         if (pressEnter) {
           await execAdbShell(s, `input keyevent 66`)
         }
 
-        const msg = `Smart filled '${textToType}' into element at (${tapX}, ${tapY})`
+        const msg = `Smart filled ${describeText(textToType)} into element at (${tapX}, ${tapY})`
         return {
           content: [{ type: "text", text: JSON.stringify({ success: true, message: msg }) }],
           structuredContent: { success: true, message: msg },
@@ -655,6 +656,7 @@ export function registerUiTools(server: McpServer): void {
     },
     async ({ fields, serial }) => {
       try {
+        for (const field of fields) adbTextSteps(field.value)
         const s = await resolveSerial(serial)
         let filled = 0
         const errors: string[] = []
@@ -680,8 +682,7 @@ export function registerUiTools(server: McpServer): void {
           await tapWithFallback(s, input.tapX, input.tapY)
           await new Promise(res => setTimeout(res, 400))
 
-          const escaped = field.value.replace(/"/g, '\\"')
-          await execAdbShell(s, `input text "${escaped}"`)
+          await typeTextViaAdb(s, field.value)
           await new Promise(res => setTimeout(res, 200))
           filled++
         }

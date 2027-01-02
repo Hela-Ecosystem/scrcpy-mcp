@@ -11,7 +11,8 @@ import {
   serializeInjectTouchEvent,
   serializeInjectScrollEvent,
 } from "../core/scrcpy.js"
-import { ACTION_DOWN, ACTION_UP, ACTION_MOVE } from "../core/constants.js"
+import { ACTION_DOWN, ACTION_UP, ACTION_MOVE, TEXT_MAX_LENGTH } from "../core/constants.js"
+import { adbTextSteps, assertTypeable, describeText, typeTextViaAdb } from "../core/text-entry.js"
 import { dumpUiXml, parseUiNodes, filterElements, findNearestInput } from "./ui.js"
 
 const KEYCODE_MAP: Record<string, number> = {
@@ -44,30 +45,6 @@ const KEYCODE_MAP: Record<string, number> = {
 }
 
 const POINTER_ID_GENERIC_FINGER = BigInt(-2)
-
-function escapeTextForShell(text: string): string {
-  return text
-    .replace(/\\/g, "\\\\")
-    .replace(/"/g, '\\"')
-    .replace(/'/g, "\\'")
-    .replace(/ /g, "%s")
-    .replace(/\(/g, "\\(")
-    .replace(/\)/g, "\\)")
-    .replace(/\[/g, "\\[")
-    .replace(/\]/g, "\\]")
-    .replace(/\{/g, "\\{")
-    .replace(/\}/g, "\\}")
-    .replace(/\|/g, "\\|")
-    .replace(/;/g, "\\;")
-    .replace(/</g, "\\<")
-    .replace(/>/g, "\\>")
-    .replace(/&/g, "\\&")
-    .replace(/\*/g, "\\*")
-    .replace(/\?/g, "\\?")
-    .replace(/\$/g, "\\$")
-    .replace(/`/g, "\\`")
-    .replace(/!/g, "\\!")
-}
 
 function resolveKeycode(keycode: string | number): number {
   if (typeof keycode === "number") {
@@ -507,7 +484,9 @@ export function registerInputTools(server: McpServer): void {
     },
     async ({ text, submit, elementText, elementId, elementContentDesc, serial }) => {
       try {
+        assertTypeable(text)
         const s = await resolveSerial(serial)
+        if (!hasActiveSession(s) || Buffer.byteLength(text, "utf8") > TEXT_MAX_LENGTH) adbTextSteps(text)
         const result: Record<string, unknown> = { success: true, message: "" }
 
         // Device context — capture initial state
@@ -570,12 +549,10 @@ export function registerInputTools(server: McpServer): void {
           try {
             await inputTextViaScrcpy(s, text)
           } catch {
-            const escaped = escapeTextForShell(text)
-            await execAdbShell(s, `input text "${escaped}"`)
+            await typeTextViaAdb(s, text)
           }
         } else {
-          const escaped = escapeTextForShell(text)
-          await execAdbShell(s, `input text "${escaped}"`)
+          await typeTextViaAdb(s, text)
         }
 
         // Submit detection
@@ -594,7 +571,7 @@ export function registerInputTools(server: McpServer): void {
           }
         }
 
-        const parts = [`Typed: "${text}"`]
+        const parts = [`Typed ${describeText(text)}`]
         if (!result.screenOn) parts.push("(woke screen)")
         if (elementText) parts.push(`(targeted: "${elementText}")`)
         else if (elementId) parts.push(`(targeted: #${elementId})`)

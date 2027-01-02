@@ -4,6 +4,13 @@ import { registerEnvTool } from "../envelope.js";
 import { z } from "zod"
 import { execAdb, execAdbRaw, resolveSerial } from "../core/adb.js"
 import { ADB_PATH } from "../core/constants.js"
+import { shellCommand } from "../core/device-shell.js"
+import {
+  DEFAULT_RECORDING_PATH,
+  MAX_RECORDING_SECONDS,
+  assertRecordingDestination,
+  recordingRootOf,
+} from "../core/recording-path.js"
 import { getSession, getLatestFrame } from "../core/scrcpy.js"
 
 interface RecordingSession {
@@ -12,6 +19,30 @@ interface RecordingSession {
 }
 
 const recordingSessions: Map<string, RecordingSession> = new Map();
+const startingRecordings = new Set<string>();
+const EARLY_EXIT_MS = 1000;
+
+/**
+ * Waits until screenrecord has outlived the errors it reports at once, such as a path it cannot
+ * write.
+ */
+function recordingStarted(proc: ChildProcess, serial: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    let output = "";
+    let timer: NodeJS.Timeout | undefined;
+    proc.stderr?.on("data", (data) => {
+      output = (output + data).slice(0, 500);
+      console.error(`[screenrecord ${serial}] ${data}`);
+    });
+    proc.stdout?.resume();
+    proc.once("spawn", () => { timer = setTimeout(resolve, EARLY_EXIT_MS); });
+    proc.on("error", (error) => { clearTimeout(timer); reject(error); });
+    proc.once("close", (code) => {
+      clearTimeout(timer);
+      reject(new Error(output.trim() || `screenrecord ended at once with exit code ${code}`));
+    });
+  });
+}
 
 export function registerVisionTools(server: McpServer) {
   registerEnvTool(server, 
@@ -76,12 +107,15 @@ export function registerVisionTools(server: McpServer) {
         remotePath: z
           .string()
           .optional()
-          .default("/sdcard/scrcpy-mcp-recording.mp4")
-          .describe("Path on device to save recording"),
+          .default(DEFAULT_RECORDING_PATH)
+          .describe("Path on device to save recording: an .mp4 in an existing folder under /sdcard or /storage/emulated/0"),
         duration: z
           .number()
+          .int()
+          .min(1)
+          .max(MAX_RECORDING_SECONDS)
           .optional()
-          .describe("Max recording duration in seconds (optional, device limit usually 180s)"),
+          .describe("Max recording duration in whole seconds, 1 to 180 (the device limit)"),
       },
       outputSchema: {
         success: z.boolean().describe("Whether recording was started"),
@@ -97,9 +131,20 @@ export function registerVisionTools(server: McpServer) {
       },
     },
     async ({ serial, remotePath, duration }) => {
-      const s = await resolveSerial(serial);
+      const refuse = (message: string) => ({
+        content: [{ type: "text" as const, text: message }],
+        isError: true as const,
+      });
 
-      if (recordingSessions.has(s)) {
+      let s: string;
+      try {
+        recordingRootOf(remotePath);
+        s = await resolveSerial(serial);
+      } catch (error) {
+        return refuse((error as Error).message);
+      }
+
+      if (recordingSessions.has(s) || startingRecordings.has(s)) {
         const message = `Recording already in progress for device ${s}`;
         return {
           content: [{ type: "text" as const, text: message }],
@@ -107,46 +152,28 @@ export function registerVisionTools(server: McpServer) {
         };
       }
 
-      const args = ["-s", s, "shell", "screenrecord"];
-      if (duration !== undefined) {
-        args.push("--time-limit", String(duration));
+      startingRecordings.add(s);
+      try {
+        await assertRecordingDestination(s, remotePath);
+        const limit = duration === undefined ? [] : ["--time-limit", String(duration)];
+        const proc = spawn(ADB_PATH, ["-s", s, "shell", shellCommand("screenrecord", [...limit, remotePath])]);
+        await recordingStarted(proc, s);
+
+        recordingSessions.set(s, { proc, remotePath });
+        proc.once("close", () => {
+          if (recordingSessions.get(s)?.proc === proc) recordingSessions.delete(s);
+        });
+      } catch (error) {
+        return refuse(`Failed to start recording on device ${s}: ${(error as Error).message}`);
+      } finally {
+        startingRecordings.delete(s);
       }
-      args.push(remotePath);
 
-      return new Promise((resolve) => {
-        const proc = spawn(ADB_PATH, args)
-
-        proc.once("error", (err) => {
-          console.error(`[screenrecord ${s}] Failed to start: ${err.message}`)
-          resolve({
-            content: [
-              {
-                type: "text" as const,
-                text: `Failed to start recording on device ${s}: ${err.message}`,
-              },
-            ],
-            isError: true as const,
-          })
-        })
-
-        proc.once("spawn", () => {
-          recordingSessions.set(s, { proc, remotePath })
-
-          proc.on("close", () => {
-            recordingSessions.delete(s)
-          })
-
-          proc.stderr?.on("data", (data) => {
-            console.error(`[screenrecord ${s}] ${data}`)
-          })
-
-          const message = `Recording started on device ${s}. Will save to ${remotePath}`
-          resolve({
-            content: [{ type: "text" as const, text: message }],
-            structuredContent: { success: true, message, remotePath },
-          })
-        })
-      })
+      const message = `Recording started on device ${s}. Will save to ${remotePath}`;
+      return {
+        content: [{ type: "text" as const, text: message }],
+        structuredContent: { success: true, message, remotePath },
+      };
     }
   );
 
