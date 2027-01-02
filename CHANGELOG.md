@@ -1,4 +1,4 @@
-## [Unreleased]
+## [3.0.7] - 2027-01-02
 
 ### Security
 - `ui_smart_fill`, `form_fill` and `input_text` send text to the device shell as one quoted argument. Text such as `$(...)` was executed on the device even with `shell_exec` disabled. (`scrcpy-mcp#32`)
