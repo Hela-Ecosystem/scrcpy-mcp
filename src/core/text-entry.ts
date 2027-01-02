@@ -12,8 +12,9 @@ export function assertTypeable(text: string): void {
 }
 
 /**
- * The `input` arguments that type the text. `input text` turns "%s" into a space, so spaces are sent
- * that way and a literal "%s" is split over two calls. It has no key events for non-ASCII characters.
+ * The `input` arguments that type the text. `input text` turns "%s" into a space, so spaces are
+ * sent that way and a literal "%s" is split over two calls. It has no key events for non-ASCII
+ * characters.
  */
 export function adbTextSteps(text: string): string[][] {
   assertTypeable(text)

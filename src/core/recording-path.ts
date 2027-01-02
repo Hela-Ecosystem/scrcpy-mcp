@@ -14,7 +14,10 @@ function assertPlainPath(path: string, label: string): void {
   }
 }
 
-/** Folders that recordings may go to. HELA_RECEPTOR_RECORDING_ROOTS adds to them, colon-separated. */
+/**
+ * Folders that recordings may go to. HELA_RECEPTOR_RECORDING_ROOTS adds to them,
+ * colon-separated.
+ */
 function recordingRoots(): string[] {
   const extra = (process.env.HELA_RECEPTOR_RECORDING_ROOTS ?? "").split(":").filter(Boolean)
   for (const root of extra) assertPlainPath(root, "HELA_RECEPTOR_RECORDING_ROOTS")
@@ -33,7 +36,10 @@ export function recordingRootOf(path: string): string {
   return root
 }
 
-/** Confirms on the device that no link takes the recording out of its root. Anything unresolved is refused. */
+/**
+ * Confirms on the device that no link takes the recording out of its root. Anything unresolved is
+ * refused.
+ */
 export async function assertRecordingDestination(serial: string, path: string): Promise<void> {
   const root = recordingRootOf(path)
   const parent = path.slice(0, path.lastIndexOf("/"))

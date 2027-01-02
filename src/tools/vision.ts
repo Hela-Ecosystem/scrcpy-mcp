@@ -22,7 +22,10 @@ const recordingSessions: Map<string, RecordingSession> = new Map();
 const startingRecordings = new Set<string>();
 const EARLY_EXIT_MS = 1000;
 
-/** Waits until screenrecord has outlived the errors it reports at once, such as a path it cannot write. */
+/**
+ * Waits until screenrecord has outlived the errors it reports at once, such as a path it cannot
+ * write.
+ */
 function recordingStarted(proc: ChildProcess, serial: string): Promise<void> {
   return new Promise((resolve, reject) => {
     let output = "";
