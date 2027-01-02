@@ -109,6 +109,7 @@ screen_record_start(
 ```
 
 - Launches `adb shell screenrecord` as a background process.
+- Saves an `.mp4` to an existing folder under `/sdcard` or `/storage/emulated/0`.
 - Android imposes a **180-second maximum** per recording.
 - Only one recording per device at a time.
 

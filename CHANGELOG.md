@@ -1,3 +1,21 @@
+## [Unreleased]
+
+### Security
+- `ui_smart_fill`, `form_fill` and `input_text` send text to the device shell as one quoted argument. Text such as `$(...)` was executed on the device even with `shell_exec` disabled. (`scrcpy-mcp#32`)
+- `screen_record_start` accepts only an `.mp4` in an existing folder under `/sdcard` or `/storage/emulated/0`, checks links on the device, and quotes the command. (`scrcpy-mcp#32`)
+- Clipboard content no longer reaches the log, and typed or copied text is no longer repeated in results and errors; they give its size in bytes. (`scrcpy-mcp#33`)
+
+### Changed
+- Over ADB, text with non-ASCII or control characters is refused before the screen is touched. Use `clipboard_set` with `paste=true` in a scrcpy session. Text is limited to 64 KiB.
+- `screen_record_start` takes a `duration` of 1 to 180 whole seconds and reports an error when the recording fails at once, instead of success. It takes about a second longer to return.
+
+### Added
+- `HELA_RECEPTOR_RECORDING_ROOTS`: more device folders that recordings may go to.
+
+### Fixed
+- A literal `%s` is typed as such instead of as a space.
+- A recording that ends late no longer removes the entry of the one started after it.
+
 ## [3.0.6] - 2026-11-19
 
 ### Changed

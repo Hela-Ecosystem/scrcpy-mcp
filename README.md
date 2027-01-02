@@ -86,7 +86,7 @@ Add to your MCP client config:
 | Tool | Action |
 |---|---|
 | `screenshot` | Capture screen. Returns scrcpy frame (JPEG) when session active, `adb screencap` (PNG) otherwise. |
-| `screen_record_start` | Start `screenrecord` on device |
+| `screen_record_start` | Start `screenrecord` on device. Saves an `.mp4` to an existing folder under `/sdcard` or `/storage/emulated/0`; path characters are limited to letters, digits and `. _ / -`. |
 | `screen_record_stop` | Stop and optionally pull recording to host |
 
 ### Input
@@ -101,7 +101,7 @@ Coordinate tools accept native display coordinates matching `ui_dump` bounds.
 | `swipe` | Swipe from (x1,y1) to (x2,y2) with duration |
 | `long_press` | Long press at (x, y) with duration |
 | `drag_drop` | Drag from (x1,y1) to (x2,y2). Uses `input draganddrop` (API 26+) or swipe fallback. |
-| `input_text` | Type text. Reports screen state, current app, session status. Auto-wakes screen if off. Auto-focuses input field. When `submit=true`, finds send button (by content-desc or resource-id) and taps it. |
+| `input_text` | Type text. Without a session, ADB types printable ASCII, tabs and newlines; other text is refused. Reports screen state, current app, session status. Auto-wakes screen if off. Auto-focuses input field. When `submit=true`, finds send button (by content-desc or resource-id) and taps it. |
 | `key_event` | Send key event by name (HOME, BACK, ENTER, etc.) or keycode |
 | `scroll` | Scroll at position with dx/dy delta |
 
@@ -169,6 +169,7 @@ All UI tools use `uiautomator dump --compressed` under the hood.
 | `SCRCPY_SERVER_PATH` | auto-detect | Path to scrcpy-server.jar |
 | `FFMPEG_PATH` | ffmpeg-static or system `ffmpeg` | ffmpeg binary |
 | `FFPLAY_PATH` | `ffplay` | ffplay binary |
+| `HELA_RECEPTOR_RECORDING_ROOTS` | *unset* | Colon-separated device folders, besides `/sdcard` and `/storage/emulated/0`, that `screen_record_start` may write to. |
 | `HELA_RECEPTOR_ALLOW_SHELL` | *unset = off* | Set to `true` to opt in to `shell_exec` when the active HeLa profile permits `android-shell`. Restricted profiles block the tool regardless of this flag. |
 | `HELA_ENVELOPE` | *unset = off* | Set to `true` to wrap tool results in the canonical HeLaResult envelope (`ok/summary/data/artifacts/provenance/warnings/sideEffects/execution`; image blocks and `structuredContent` preserved). Off = byte-identical legacy output. Run/step ids propagate from `HELA_RUN_ID`/`HELA_STEP_ID`. |
 
@@ -179,6 +180,9 @@ src/
   server.ts          — MCP server init, StdioServerTransport
   core/
     adb.ts           — ADB abstraction layer
+    device-shell.ts  — quoting for the device shell, private commands
+    text-entry.ts    — typing text over ADB
+    recording-path.ts — where recordings may be saved
     constants.ts     — Protocol constants, defaults
     scrcpy.ts        — Session lifecycle, control messages, video pipeline
     mjpeg.ts         — HTTP MJPEG stream server
